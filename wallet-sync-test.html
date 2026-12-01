@@ -57,7 +57,7 @@ $('run').onclick=async()=>{
   const raw=$('code').value.trim();
   const qr=raw.replace(/^DOCLUB:/i,'');
 
-  if(!pat.test(qr)){
+   if(!qr){
     $('result').textContent='Enter a valid UUID from your existing test card.';
     return;
   }
