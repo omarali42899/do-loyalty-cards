@@ -300,6 +300,28 @@ async function lookup(raw){
  }
 }
 
+async function syncGoogleWallet(qr){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session) return {ok:false,message:'Sign in again to sync Google Wallet'};
+ try{
+  const res=await fetch('https://ibzfjptgwwjodphliyeg.supabase.co/functions/v1/do-wallet-sync',{
+   method:'POST',
+   headers:{
+    'Content-Type':'application/json',
+    'Authorization':'Bearer '+session.access_token,
+    'apikey':'sb_publishable_J9-7_HwOBhFtDbcAquPkTA_f3vYmZcm'
+   },
+   body:JSON.stringify({qr_token:qr})
+  });
+  const data=await res.json();
+  if(res.ok&&data.synced)return {ok:true,message:'Google Wallet updated: '+data.progress+'/7 stamps'};
+  if(res.status===404&&data.reason)return {ok:false,message:'No Google Wallet card saved yet'};
+  return {ok:false,message:'Wallet sync unavailable ('+res.status+'). Stamps are saved; retry sync later'};
+ }catch{
+  return {ok:false,message:'Wallet sync unavailable. Stamps are saved; retry sync later'};
+ }
+}
+
 function showCustomer(){
  toggle('customer',!!customer);
  if(!customer)return;
@@ -330,8 +352,11 @@ $('awardForm').onsubmit=async(e)=>{
    p_order_reference:'DO-'+crypto.randomUUID(),
    p_quantity:n
   });
-  note(res.already_processed?'Order already recorded':n+' stamps awarded');
-  await lookup(customer.qr_token);
+  const qr=customer.qr_token;
+  await lookup(qr);
+  note((res.already_processed?'Order already recorded':n+' stamps awarded')+'. Syncing Google Wallet…');
+  const wallet=await syncGoogleWallet(qr);
+  note((res.already_processed?'Order already recorded':n+' stamps awarded')+'. '+wallet.message);
  }catch(err){
   note('Stamp update failed: '+err.message);
  }finally{
@@ -346,8 +371,15 @@ $('redeem').onclick=async()=>{
    p_qr:customer.qr_token,
    p_reward_id:customer.reward_id
   });
-  note(success?'Free coffee redeemed':'Reward not available');
-  await lookup(customer.qr_token);
+  const qr=customer.qr_token;
+  await lookup(qr);
+  if(success){
+   note('Free coffee redeemed. Syncing Google Wallet…');
+   const wallet=await syncGoogleWallet(qr);
+   note('Free coffee redeemed. '+wallet.message);
+  }else{
+   note('Reward not available');
+  }
  }catch(err){
   note('Redemption failed: '+err.message);
  }
